@@ -315,7 +315,7 @@ export const FilteredSceneMarkerList = PatchComponent(
         Mousetrap.unbind("e");
         Mousetrap.unbind("d d");
       };
-    }, [onSelectAll, onSelectNone, hasSelection, onEdit, onDelete]);
+    }, [hasSelection, onEdit, onDelete]);
 
     useZoomKeybinds({
       zoomIndex: filter.zoomIndex,
@@ -424,6 +424,7 @@ export const FilteredSceneMarkerList = PatchComponent(
               />
 
               <FilterTags
+                view={view}
                 criteria={filter.criteria}
                 onEditCriterion={(c) => showEditFilter(c.criterionOption.type)}
                 onRemoveCriterion={removeCriterion}
