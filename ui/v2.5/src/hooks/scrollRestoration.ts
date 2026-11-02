@@ -115,7 +115,9 @@ export function useScrollRestoration() {
 
     function cleanup() {
       cancelAnimationFrame(frame);
-      userEvents.forEach((e) => window.removeEventListener(e, cleanup));
+      userEvents.forEach((e) => {
+        window.removeEventListener(e, cleanup);
+      });
       if (cancelRestore.current === cleanup) {
         cancelRestore.current = undefined;
       }
@@ -150,9 +152,9 @@ export function useScrollRestoration() {
     }
 
     // stop trying if the user interacts with the page
-    userEvents.forEach((e) =>
-      window.addEventListener(e, cleanup, { passive: true })
-    );
+    userEvents.forEach((e) => {
+      window.addEventListener(e, cleanup, { passive: true });
+    });
     cancelRestore.current = cleanup;
 
     attempt();

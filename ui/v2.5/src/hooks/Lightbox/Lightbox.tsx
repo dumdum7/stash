@@ -82,6 +82,12 @@ const DEFAULT_SLIDESHOW_DELAY = 5000;
 const SECONDS_TO_MS = 1;
 const MIN_VALID_INTERVAL_SECONDS = 1;
 
+// PhotoSwipe instance with the additional state tracked by the lightbox
+type ILightboxPhotoSwipe = PhotoSwipe & {
+  prevIndex?: number;
+  _transitioning?: boolean;
+};
+
 interface IProps {
   images: ILightboxImage[];
   isVisible: boolean;
@@ -279,14 +285,10 @@ export const LightboxComponent: React.FC<IProps> = ({
   const [displayedSlideshowInterval, setDisplayedSlideshowInterval] =
     useState<string>((slideshowDelay / SECONDS_TO_MS).toString());
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pswpRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const closeRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleLeftRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleRightRef = useRef<any>(null);
+  const pswpRef = useRef<ILightboxPhotoSwipe | null>(null);
+  const closeRef = useRef<(reason?: LightboxHideReason) => void>(() => {});
+  const handleLeftRef = useRef<(isUserAction?: boolean) => void>(() => {});
+  const handleRightRef = useRef<(isUserAction?: boolean) => void>(() => {});
   const allowNavigationRef = useRef<boolean>(allowNavigation);
 
   const close = useCallback(
@@ -298,6 +300,7 @@ export const LightboxComponent: React.FC<IProps> = ({
 
   closeRef.current = close;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: index only sets the starting slide; depending on it would recreate PhotoSwipe on every navigation
   useEffect(() => {
     if (!isVisible || images.length === 0) {
       return;
@@ -373,10 +376,11 @@ export const LightboxComponent: React.FC<IProps> = ({
       setShowControls((prev) => !prev);
     };
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const PhotoSwipeClass = (PhotoSwipe as any).default || PhotoSwipe;
+    const PhotoSwipeClass =
+      (PhotoSwipe as unknown as { default?: typeof PhotoSwipe }).default ??
+      PhotoSwipe;
     console.log("creating new photoswipe with index", startIndex);
-    const pswp = new PhotoSwipeClass({
+    const pswp: ILightboxPhotoSwipe = new PhotoSwipeClass({
       dataSource,
       index: startIndex,
       close: false,
@@ -435,8 +439,7 @@ export const LightboxComponent: React.FC<IProps> = ({
     });
 
     pswp.on("close", () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((pswp as any)._transitioning) return;
+      if (pswp._transitioning) return;
       closeRef.current();
     });
 
@@ -456,7 +459,7 @@ export const LightboxComponent: React.FC<IProps> = ({
 
     pswp.on("contentLoad", (e: IContentLoadEvent) => {
       const { content } = e;
-      if (content.data && content.data.autoSize) {
+      if (content.data?.autoSize) {
         const img = new Image();
         img.onload = () => {
           content.data.width = img.naturalWidth;
@@ -489,13 +492,11 @@ export const LightboxComponent: React.FC<IProps> = ({
     return () => {
       cleanupDoubleTapDragZoom();
       if (pswpRef.current) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         pswpRef.current._transitioning = true;
         pswpRef.current.close();
         pswpRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVisible, images, initialIndex]);
 
   useEffect(() => {

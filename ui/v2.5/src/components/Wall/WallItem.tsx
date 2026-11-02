@@ -68,7 +68,7 @@ const Preview: React.FC<{
         });
       },
       {
-        // @ts-ignore
+        // @ts-expect-error delay isn't part of the standard IntersectionObserverInit type
         delay: 100,
       }
     );

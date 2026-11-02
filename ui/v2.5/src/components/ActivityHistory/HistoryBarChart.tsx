@@ -23,7 +23,7 @@ const MIN_LABEL_SPACING = 72;
 // returns a "nice" step size so that the axis has roughly `count` ticks
 function niceStep(max: number, count: number) {
   const raw = max / count;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
   const residual = raw / magnitude;
   let nice = 10;
   if (residual <= 1) nice = 1;

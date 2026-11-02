@@ -1,5 +1,4 @@
 import videojs, { VideoJsPlayer } from "video.js";
-import { PointerEvent, TouchEvent } from "react";
 
 // prettier-ignore
 const BigPlayButton = videojs.getComponent(
@@ -44,13 +43,10 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
     seekAmount: number;
     tapTimeout: number;
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private readonly videoEl: any;
+  private readonly videoEl!: HTMLVideoElement;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private topOverlay: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private topIndicator: any;
+  private topOverlay!: HTMLElement;
+  private topIndicator!: HTMLElement;
 
   constructor(player: VideoJsPlayer, options = {}) {
     super(player);
@@ -77,7 +73,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
       return;
     }
 
-    this.videoEl = this.player.el().querySelector("video");
+    this.videoEl = this.player.el().querySelector("video") as HTMLVideoElement;
     if (!this.videoEl) return;
 
     this.videoEl.classList.add("vjs-touch-gestures");
@@ -91,7 +87,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
   initTopOverlay() {
     this.topOverlay = videojs.dom.createEl("div", {
       className: "vjs-top-overlay",
-    });
+    }) as HTMLElement;
     // Create speed indicator for top
     this.topIndicator = videojs.dom.createEl("div", {
       className: "vjs-speed-indicator",
@@ -101,29 +97,25 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
             <path d="M100-240v-480l360 240-360 240Zm400 0v-480l360 240-360 240ZM180-480Zm400 0Zm-400 90 136-90-136-90v180Zm400 0 136-90-136-90v180Z"/>
           </svg>
         `,
-    });
+    }) as HTMLElement;
     this.topOverlay.appendChild(this.topIndicator);
     this.player.el().appendChild(this.topOverlay);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private leftOverlay: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private rightOverlay: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private leftIndicator: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private rightIndicator: any;
+  private leftOverlay!: HTMLElement;
+  private rightOverlay!: HTMLElement;
+  private leftIndicator!: HTMLElement;
+  private rightIndicator!: HTMLElement;
 
   initDoubleTap() {
     this.leftOverlay = videojs.dom.createEl("div", {
       className: "vjs-doubletap-overlay vjs-doubletap-left",
-    });
+    }) as HTMLElement;
 
     // Create right overlay
     this.rightOverlay = videojs.dom.createEl("div", {
       className: "vjs-doubletap-overlay vjs-doubletap-right",
-    });
+    }) as HTMLElement;
 
     // Create seek indicator for left
     this.leftIndicator = videojs.dom.createEl("div", {
@@ -134,7 +126,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
           </svg>
           <span class="vjs-seek-amount">-${this.options.seekAmount}s</span>
         `,
-    });
+    }) as HTMLElement;
 
     // Create seek indicator for right
     this.rightIndicator = videojs.dom.createEl("div", {
@@ -145,7 +137,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
             <path d="M383-480 200-664l56-56 240 240-240 240-56-56 183-184Zm264 0L464-664l56-56 240 240-240 240-56-56 183-184Z"/>
           </svg>
         `,
-    });
+    }) as HTMLElement;
 
     this.leftOverlay.appendChild(this.leftIndicator);
     this.rightOverlay.appendChild(this.rightIndicator);
@@ -190,7 +182,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
     event.preventDefault();
     event.stopPropagation();
 
-    if (event.changedTouches.length == 1) {
+    if (event.changedTouches.length === 1) {
       const tapCurrentX = event.changedTouches[0].clientX;
       const tapCurrentY = event.changedTouches[0].clientY;
       if (
@@ -255,7 +247,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
     this.createRipple(side, event);
 
     // Reset the seek sequence after a delay
-    if (side == "left") {
+    if (side === "left") {
       clearTimeout(this.leftSeekAnimationTimeout);
       this.leftSeekAnimationTimeout = setTimeout(() => {
         this.resetSeekSequence(side);
@@ -273,7 +265,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
       side === "left" ? this.leftIndicator : this.rightIndicator;
     const seekAmountSpan = indicator.querySelector(".vjs-seek-amount");
     const sign = side === "left" ? "-" : "+";
-    seekAmountSpan.textContent = `${sign}${totalAmount}s`;
+    if (seekAmountSpan) seekAmountSpan.textContent = `${sign}${totalAmount}s`;
   }
 
   resetSeekSequence(side: "left" | "right") {
@@ -292,23 +284,14 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
     overlay.classList.add("show");
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  createRipple(side: "left" | "right", event: any) {
+  createRipple(side: "left" | "right", event: TouchEvent) {
     const overlay = side === "left" ? this.leftOverlay : this.rightOverlay;
     const rect = overlay.getBoundingClientRect();
 
     // Get tap position
-    let x, y;
-    if (event.touches && event.touches[0]) {
-      x = event.touches[0].clientX - rect.left;
-      y = event.touches[0].clientY - rect.top;
-    } else if (event.changedTouches && event.changedTouches[0]) {
-      x = event.changedTouches[0].clientX - rect.left;
-      y = event.changedTouches[0].clientY - rect.top;
-    } else {
-      x = event.clientX - rect.left;
-      y = event.clientY - rect.top;
-    }
+    const point = event.touches[0] ?? event.changedTouches[0];
+    const x = point.clientX - rect.left;
+    const y = point.clientY - rect.top;
 
     // Create ripple element
     const ripple = videojs.dom.createEl("div", {
@@ -474,8 +457,10 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
     const { maxScale, minScale, pullDistance, scaleSensitivity, holdDelay } =
       this.options;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const addTouchEventListeners = (element: any, videoEl: any) => {
+    const addTouchEventListeners = (
+      element: HTMLElement,
+      videoEl: HTMLVideoElement
+    ) => {
       // Prevent long-press context menu (Android/Chrome)
       element.addEventListener("contextmenu", (e: PointerEvent) =>
         e.preventDefault()
@@ -599,7 +584,7 @@ class BigButtonsPlugin extends videojs.getPlugin("plugin") {
       const bigButtonGroupEl = this.player
         .el()
         .querySelector(".vjs-big-button-group");
-      addTouchEventListeners(bigButtonGroupEl, this.videoEl);
+      addTouchEventListeners(bigButtonGroupEl as HTMLElement, this.videoEl);
     });
   }
 }

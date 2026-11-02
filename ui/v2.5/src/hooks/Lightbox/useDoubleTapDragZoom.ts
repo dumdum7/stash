@@ -72,6 +72,10 @@ function getDistance(
   return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 }
 
+interface IPreventableEvent {
+  preventDefault: () => void;
+}
+
 interface IDoubleTapDragZoomOptions {
   onEdgeTapLeft?: () => void;
   onEdgeTapRight?: () => void;
@@ -131,11 +135,15 @@ export function setupDoubleTapDragZoom(
     if (!pswp?.currSlide) return;
 
     // Use PhotoSwipe's correctZoomPan to animate snap-back to valid bounds
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { gestures } = pswp as any;
-    if (gestures?.zoomLevels?.correctZoomPan) {
-      gestures.zoomLevels.correctZoomPan(true);
-    }
+    pswp.gestures?.zoomLevels?.correctZoomPan(true);
+  }
+
+  function clearTapTimer() {
+    // _clearTapTimer is private in PhotoSwipe's types
+    const gestures = pswp.gestures as unknown as {
+      _clearTapTimer?: () => void;
+    };
+    gestures?._clearTapTimer?.();
   }
 
   function getAnchor(): { x: number; y: number } {
@@ -233,11 +241,7 @@ export function setupDoubleTapDragZoom(
 
           // Clear PhotoSwipe's internal tap timer to prevent
           // single-tap from firing when we eventually release
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const { gestures } = pswp as any;
-          if (gestures?._clearTapTimer) {
-            gestures._clearTapTimer();
-          }
+          clearTapTimer();
 
           // Apply first zoom frame
           const anchor = getAnchor();
@@ -352,35 +356,27 @@ export function setupDoubleTapDragZoom(
   // ─── PhotoSwipe Event Hooks ─────────────────────────────────────────
   // Suppress PhotoSwipe's internal gesture processing during our gesture.
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function handlePswpPointerDown(e: any) {
+  function handlePswpPointerDown(e: IPreventableEvent) {
     if (state.phase === "zooming") {
       e.preventDefault();
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function handlePswpPointerMove(e: any) {
+  function handlePswpPointerMove(e: IPreventableEvent) {
     if (state.phase === "zooming") {
       e.preventDefault();
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function handlePswpPointerUp(e: any) {
+  function handlePswpPointerUp(e: IPreventableEvent) {
     if (state.phase === "zooming" || isEdgeTap) {
       e.preventDefault();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { gestures } = pswp as any;
-      if (gestures?._clearTapTimer) {
-        gestures._clearTapTimer();
-      }
+      clearTapTimer();
       isEdgeTap = false;
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function handlePswpTapAction(e: any) {
+  function handlePswpTapAction(e: IPreventableEvent) {
     // Prevent controls from toggling if user holds second tap without dragging or edge tapped
     if (
       state.phase === "secondTapDown" ||
@@ -394,8 +390,7 @@ export function setupDoubleTapDragZoom(
 
   // ─── Bind Events ──────────────────────────────────────────────────
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const scrollWrap = (pswp as any).scrollWrap as HTMLElement | null;
+  const { scrollWrap } = pswp;
   if (scrollWrap) {
     scrollWrap.addEventListener("pointerdown", handlePointerDown, {
       capture: true,

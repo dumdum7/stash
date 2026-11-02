@@ -905,17 +905,17 @@ const SceneLoader: React.FC<RouteComponentProps<ISceneParams>> = ({
     }
   }, [sceneQueue]);
 
-  async function getMarkerQueuePage(filter: ListFilterModel) {
+  const getMarkerQueuePage = useCallback(async (filter: ListFilterModel) => {
     const result = await queryFindSceneMarkers(filter);
     const { scene_markers, count } = result.data.findSceneMarkers;
     setQueueMarkers(scene_markers);
     setMarkerQueueTotal(count);
     setMarkerQueueStart((filter.currentPage - 1) * filter.itemsPerPage + 1);
-  }
+  }, []);
 
   useEffect(() => {
     if (markerQueue.query) getMarkerQueuePage(markerQueue.query);
-  }, [markerQueue]);
+  }, [markerQueue, getMarkerQueuePage]);
 
   async function onQueueLessScenes() {
     if (!sceneQueue.query || queueStart <= 1) {

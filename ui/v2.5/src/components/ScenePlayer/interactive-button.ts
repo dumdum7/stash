@@ -92,7 +92,7 @@ declare module "video.js" {
     interactiveButton: () => InteractiveButtonPlugin;
   }
   interface VideoJsPlayerPluginOptions {
-    interactiveButton?: {};
+    interactiveButton?: object;
   }
 }
 

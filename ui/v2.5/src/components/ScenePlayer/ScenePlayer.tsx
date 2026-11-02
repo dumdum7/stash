@@ -327,7 +327,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         if (screen?.orientation?.unlock) {
           try {
             screen.orientation.unlock();
-          } catch (e) {}
+          } catch {}
         }
         return;
       }
@@ -344,7 +344,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       } else if (screen?.orientation?.unlock) {
         try {
           screen.orientation.unlock();
-        } catch (e) {}
+        } catch {}
       }
     }, [
       fullscreen,
@@ -358,7 +358,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         if (screen?.orientation?.unlock) {
           try {
             screen.orientation.unlock();
-          } catch (e) {}
+          } catch {}
         }
       };
     }, []);
