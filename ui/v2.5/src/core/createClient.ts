@@ -2,6 +2,7 @@ import {
   ApolloClient,
   InMemoryCache,
   ApolloLink,
+  makeVar,
   ServerError,
   TypePolicies,
 } from "@apollo/client";
@@ -140,8 +141,17 @@ export const createClient = () => {
 
   const httpLink = createUploadLink({ uri: url.toString() });
 
+  const wsStatus = makeVar<"connecting" | "connected" | "disconnected">(
+    "connecting"
+  );
   const wsClient = createWSClient({
     url: wsUrl.toString(),
+    on: {
+      connecting: () => wsStatus("connecting"),
+      connected: () => wsStatus("connected"),
+      closed: () => wsStatus("disconnected"),
+      error: () => wsStatus("disconnected"),
+    },
     retryAttempts: Infinity,
     shouldRetry() {
       return true;
@@ -208,5 +218,6 @@ Please disable it on the server and refresh the page.`);
     cache,
     client,
     wsClient,
+    wsStatus,
   };
 };

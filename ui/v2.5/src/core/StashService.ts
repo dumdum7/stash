@@ -4,6 +4,7 @@ import {
   FetchResult,
   NetworkStatus,
   useQuery,
+  useReactiveVar,
 } from "@apollo/client";
 import { Modifiers } from "@apollo/client/cache";
 import {
@@ -18,10 +19,11 @@ import { createClient } from "./createClient";
 import { Client } from "graphql-ws";
 import { useEffect, useState } from "react";
 
-const { client, wsClient, cache: clientCache } = createClient();
+const { client, wsClient, wsStatus, cache: clientCache } = createClient();
 
 export const getClient = () => client;
 export const getWSClient = () => wsClient;
+export const useWebSocketStatus = () => useReactiveVar(wsStatus);
 
 export function useWSState(ws: Client) {
   const [state, setState] = useState<"connecting" | "connected" | "error">(

@@ -25,6 +25,7 @@ import { SettingsButton } from "./SettingsButton";
 import {
   faBars,
   faChartColumn,
+  faCircle,
   faFilm,
   faHeart,
   faImage,
@@ -39,6 +40,7 @@ import {
   faVideo,
 } from "@fortawesome/free-solid-svg-icons";
 import { baseURL } from "src/core/createClient";
+import { useWebSocketStatus } from "src/core/StashService";
 import { PatchComponent } from "src/patch";
 
 interface IMenuItem {
@@ -95,6 +97,52 @@ const messages = defineMessages({
     defaultMessage: "Statistics",
   },
 });
+
+const websocketStatusLabels = defineMessages({
+  connecting: {
+    id: "connection_monitor.connecting",
+    defaultMessage: "Connecting…",
+  },
+  connected: {
+    id: "connection_monitor.connected",
+    defaultMessage: "Connected",
+  },
+  disconnected: {
+    id: "connection_monitor.disconnected",
+    defaultMessage: "Disconnected",
+  },
+});
+
+const websocketStatusColors = {
+  connecting: "text-warning",
+  connected: "text-success",
+  disconnected: "text-danger",
+};
+
+const MobileWebSocketStatus: React.FC = () => {
+  const intl = useIntl();
+  const status = useWebSocketStatus();
+  const label = intl.formatMessage(websocketStatusLabels[status]);
+  const description = intl.formatMessage(
+    {
+      id: "connection_monitor.websocket_status",
+      defaultMessage: "WebSocket: {status}",
+    },
+    { status: label }
+  );
+  return (
+    <span className="mobile-websocket-status" role="status" title={description}>
+      <Icon
+        icon={faCircle}
+        size="xs"
+        className={websocketStatusColors[status]}
+        aria-hidden="true"
+      />
+      <span aria-hidden="true">{label}</span>
+      <span className="sr-only">{description}</span>
+    </span>
+  );
+};
 
 const allMenuItems: IMenuItem[] = [
   {
@@ -404,6 +452,7 @@ export const MainNavbar: React.FC = () => {
         <MainNavbarUtilityItems>
           {renderUtilityButtons()}
         </MainNavbarUtilityItems>
+        <MobileWebSocketStatus />
         <Navbar.Toggle className="nav-menu-toggle ml-sm-2">
           <Icon icon={expanded ? faTimes : faBars} />
         </Navbar.Toggle>
