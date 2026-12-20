@@ -156,49 +156,15 @@ $sceneTabWidth: 450px;
     }
   }
 
-  .vjs-interactive-button {
-    cursor: pointer;
-
-    .vjs-icon-placeholder {
-      align-items: center;
-      display: inline-flex;
-      height: 100%;
-      justify-content: center;
-      position: relative;
-      width: 100%;
-
-      svg {
-        height: 1.4em;
-        width: 1.4em;
-      }
-    }
-
-    &.vjs-interactive-paused .vjs-icon-placeholder {
-      color: $danger;
-
-      // diagonal strike-through to indicate the device is paused
-      &::after {
-        background-color: currentColor;
-        content: "";
-        height: 2px;
-        left: 50%;
-        position: absolute;
-        top: 50%;
-        transform: translate(-50%, -50%) rotate(-45deg);
-        width: 1.8em;
-      }
-    }
-
-    &:hover {
-      text-shadow: 0 0 1em rgba(255, 255, 255, 0.75);
-    }
-  }
-
   .vjs-control-bar {
     background: none;
 
     /* Scales control size */
     font-size: 15px;
+
+    > .volume-leveler-button {
+      display: none;
+    }
 
     &::before {
       background: linear-gradient(
@@ -316,13 +282,48 @@ $sceneTabWidth: 450px;
     }
   }
 
-  .vjs-source-selector {
-    &.vjs-hover .vjs-menu {
+  .vjs-captions-toggle[aria-pressed="false"] .vjs-icon-placeholder {
+    opacity: 0.65;
+  }
+
+  .vjs-player-settings {
+    &.vjs-hover .vjs-menu:not(.vjs-lock-showing) {
       display: none;
     }
 
-    .vjs-menu li {
-      font-size: 0.8em;
+    &.vjs-menu-button-popup .vjs-menu {
+      bottom: 1.5em;
+      left: auto;
+      right: 0;
+      width: 13em;
+    }
+
+    .vjs-menu-item {
+      align-items: center;
+      display: flex;
+      font-size: 0.85em;
+      gap: 0.5em;
+      min-height: 2.5em;
+      padding: 0.35em 0.75em;
+      text-align: start;
+      text-transform: none;
+    }
+
+    .vjs-settings-submenu,
+    .vjs-menu-item[role="menuitemcheckbox"] {
+      justify-content: space-between;
+    }
+
+    .vjs-settings-submenu::after {
+      content: "›";
+    }
+
+    .vjs-settings-back::before {
+      content: "‹";
+    }
+
+    .vjs-menu-item[role="menuitemcheckbox"][aria-checked="true"]::after {
+      content: "✓";
     }
 
     .vjs-button > .vjs-icon-placeholder::before {
@@ -484,7 +485,7 @@ $sceneTabWidth: 450px;
         width: 1.4em;
       }
 
-      .vjs-source-selector .vjs-menu {
+      .vjs-player-settings .vjs-menu {
         z-index: 9999;
       }
     }
@@ -502,10 +503,8 @@ $sceneTabWidth: 450px;
       line-height: 2.97;
     }
 
-    .vjs-source-selector {
-      .vjs-menu li {
-        font-size: 10px;
-      }
+    .vjs-player-settings.vjs-menu-button-popup .vjs-menu-content {
+      max-height: min(12em, calc(56.25vw - 5em));
     }
 
     .vjs-time-control {

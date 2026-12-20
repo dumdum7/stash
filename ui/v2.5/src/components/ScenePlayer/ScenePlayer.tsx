@@ -16,7 +16,6 @@ import "./PlaylistButtons";
 import "./source-selector";
 import "./persist-volume";
 import "./autostart-button";
-import "./interactive-button";
 import MarkersPlugin, { type IMarker } from "./markers";
 void MarkersPlugin;
 import "./vtt-thumbnails";
@@ -424,6 +423,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
             inline: false,
           },
           chaptersButton: false,
+          subsCapsButton: false,
         },
         html5: {
           dash: {
@@ -473,7 +473,6 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           skipButtons: {},
           trackActivity: {},
           vrMenu: {},
-          interactiveButton: {},
           autostartButton: {
             enabled: interfaceConfig?.autostartVideo ?? false,
           },
@@ -583,12 +582,14 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       const player = getPlayer();
       if (!player) return;
 
-      const interactiveButton = player.interactiveButton();
-      interactiveButton.setShowButton(
+      player.sourceSelector().settings.setInteractiveDevice(
         scene.interactive && interactiveState !== ConnectionState.Missing
+          ? {
+              paused: devicePaused,
+              toggle: () => setDevicePaused(!devicePaused),
+            }
+          : undefined
       );
-      interactiveButton.setPaused(devicePaused);
-      interactiveButton.onToggle = () => setDevicePaused(!devicePaused);
     }, [
       getPlayer,
       scene.interactive,
@@ -708,13 +709,6 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       if (!file || scene.id === sceneId.current) return;
 
       sceneId.current = scene.id;
-
-      // Match Video.js's Captions Off selection. Reset only on scene changes
-      // so Video.js can still restore a manual selection after a source switch.
-      const cache = player.getCache() as {
-        selectedLanguage?: { enabled: boolean };
-      };
-      cache.selectedLanguage = { enabled: false };
 
       setReady(false);
 

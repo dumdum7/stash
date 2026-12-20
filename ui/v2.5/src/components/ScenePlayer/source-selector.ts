@@ -1,107 +1,14 @@
 import videojs, { VideoJsPlayer } from "video.js";
+import { CaptionsToggle, PlayerSettingsMenu } from "./player-settings";
 
 export interface ISource extends videojs.Tech.SourceObject {
   label?: string;
   errored?: boolean;
 }
 
-class SourceMenuItem extends videojs.getComponent("MenuItem") {
-  public source: ISource;
-  public isSelected = false;
-
-  constructor(parent: SourceMenuButton, source: ISource) {
-    const options = {} as videojs.MenuItemOptions;
-    options.selectable = true;
-    options.multiSelectable = false;
-    options.label = source.label || source.type;
-
-    super(parent.player(), options);
-
-    this.source = source;
-
-    this.addClass("vjs-source-menu-item");
-  }
-
-  selected(selected: boolean): void {
-    super.selected(selected);
-    this.isSelected = selected;
-  }
-
-  handleClick() {
-    if (this.isSelected) return;
-
-    this.trigger("selected");
-  }
-}
-
-class SourceMenuButton extends videojs.getComponent("MenuButton") {
-  private items: SourceMenuItem[] = [];
-  private selectedSource: ISource | null = null;
-
-  constructor(player: VideoJsPlayer) {
-    super(player);
-
-    player.on("loadstart", () => {
-      this.update();
-    });
-  }
-
-  public setSources(sources: ISource[]) {
-    this.selectedSource = null;
-
-    this.items = sources.map((source, i) => {
-      if (i === 0) {
-        this.selectedSource = source;
-      }
-
-      const item = new SourceMenuItem(this, source);
-
-      item.on("selected", () => {
-        this.selectedSource = source;
-
-        this.trigger("sourceselected", source);
-      });
-
-      return item;
-    });
-  }
-
-  createEl() {
-    return videojs.dom.createEl("div", {
-      className:
-        "vjs-source-selector vjs-menu-button vjs-menu-button-popup vjs-control vjs-button",
-    });
-  }
-
-  createItems() {
-    if (this.items === undefined) return [];
-
-    for (const item of this.items) {
-      item.selected(item.source === this.selectedSource);
-    }
-
-    return this.items;
-  }
-
-  setSelectedSource(source: ISource) {
-    this.selectedSource = source;
-    if (this.items === undefined) return;
-
-    for (const item of this.items) {
-      item.selected(item.source === this.selectedSource);
-    }
-  }
-
-  markSourceErrored(source: ISource) {
-    const item = this.items.find((i) => i.source.src === source.src);
-    if (item === undefined) return;
-
-    item.addClass("vjs-source-menu-item-error");
-  }
-}
-
 class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
-  private menu: SourceMenuButton;
+  readonly settings: PlayerSettingsMenu;
+  private captions: CaptionsToggle;
   private sources: ISource[] = [];
   private selectedIndex = -1;
   private cleanupTextTracks: HTMLTrackElement[] = [];
@@ -117,34 +24,27 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
   constructor(player: VideoJsPlayer) {
     super(player);
 
-    this.menu = new SourceMenuButton(player);
-
-    this.menu.on("sourceselected", (_, source: ISource) => {
-      this.selectedIndex = this.sources.indexOf(source);
-      if (this.selectedIndex === -1) return;
-
-      this.manuallySelected = true;
-
-      const loadSrc = this.sources[this.selectedIndex];
-
-      const currentTime = player.currentTime();
-      const paused = player.paused();
-
-      player.src(loadSrc);
-      player.one("canplay", () => {
-        if (paused) {
-          player.pause();
-        }
-        player.currentTime(currentTime);
-      });
-      player.play();
-    });
+    this.captions = new CaptionsToggle(player);
+    this.settings = new PlayerSettingsMenu(
+      player,
+      this.captions,
+      () => ({
+        sources: this.sources,
+        selected: this.sources[this.selectedIndex],
+      }),
+      (source) => this.selectSource(source)
+    );
 
     player.on("ready", () => {
       const { controlBar } = player;
       const fullscreenToggle = controlBar.getChild("fullscreenToggle")!.el();
-      controlBar.addChild(this.menu);
-      controlBar.el().insertBefore(this.menu.el(), fullscreenToggle);
+      const audioTrackButton = controlBar.getChild("audioTrackButton")?.el();
+      controlBar.addChild(this.captions);
+      controlBar
+        .el()
+        .insertBefore(this.captions.el(), audioTrackButton ?? fullscreenToggle);
+      controlBar.addChild(this.settings);
+      controlBar.el().insertBefore(this.settings.el(), fullscreenToggle);
     });
 
     player.on("loadedmetadata", () => {
@@ -184,7 +84,10 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
 
       // mark current source as errored
       currentSource.errored = true;
-      this.menu.markSourceErrored(currentSource);
+      const source = this.sources.find(
+        (source) => source.src === currentSource.src
+      );
+      if (source) source.errored = true;
 
       // don't auto play next source if user manually selected a source
       if (this.manuallySelected) {
@@ -200,7 +103,6 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
         this.selectedIndex += 1;
         const newSource = this.sources[this.selectedIndex];
         console.log(`Trying next source in playlist: '${newSource.label}'`);
-        this.menu.setSelectedSource(newSource);
 
         const currentTime = player.currentTime();
         player.src(newSource);
@@ -217,13 +119,33 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
     });
   }
 
+  private selectSource(source: ISource) {
+    const index = this.sources.indexOf(source);
+    if (index === -1 || index === this.selectedIndex) return;
+
+    this.selectedIndex = index;
+    this.manuallySelected = true;
+
+    const { player } = this;
+    const currentTime = player.currentTime();
+    const paused = player.paused();
+    player.src(source);
+    player.one("canplay", () => {
+      if (paused) {
+        player.pause();
+      }
+      player.currentTime(currentTime);
+    });
+    player.play();
+  }
+
   setSources(sources: ISource[]) {
+    this.captions.reset();
     const cleanupTracks = this.cleanupTextTracks.splice(0);
     for (const track of cleanupTracks) {
       this.player.removeRemoteTextTrack(track);
     }
 
-    this.menu.setSources(sources);
     if (sources.length !== 0) {
       this.selectedIndex = 0;
     } else {
@@ -231,6 +153,8 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
     }
 
     this.sources = sources;
+    this.settings.unpressButton();
+    this.settings.update();
     this.player.src(sources[0]);
   }
 
@@ -266,7 +190,6 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
 }
 
 // Register the plugin with video.js.
-videojs.registerComponent("SourceMenuButton", SourceMenuButton);
 videojs.registerPlugin("sourceSelector", SourceSelectorPlugin);
 
 declare module "video.js" {
