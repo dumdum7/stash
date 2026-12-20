@@ -1,5 +1,9 @@
 import videojs, { VideoJsPlayer } from "video.js";
-import { CaptionsToggle, PlayerSettingsMenu } from "./player-settings";
+import {
+  CaptionsToggle,
+  HandyMenu,
+  PlayerSettingsMenu,
+} from "./player-settings";
 
 export interface ISource extends videojs.Tech.SourceObject {
   label?: string;
@@ -8,6 +12,7 @@ export interface ISource extends videojs.Tech.SourceObject {
 
 class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
   readonly settings: PlayerSettingsMenu;
+  readonly handy: HandyMenu;
   private captions: CaptionsToggle;
   private sources: ISource[] = [];
   private selectedIndex = -1;
@@ -25,6 +30,7 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
     super(player);
 
     this.captions = new CaptionsToggle(player);
+    this.handy = new HandyMenu(player);
     this.settings = new PlayerSettingsMenu(
       player,
       this.captions,
@@ -43,6 +49,8 @@ class SourceSelectorPlugin extends videojs.getPlugin("plugin") {
       controlBar
         .el()
         .insertBefore(this.captions.el(), audioTrackButton ?? fullscreenToggle);
+      controlBar.addChild(this.handy);
+      controlBar.el().insertBefore(this.handy.el(), this.captions.el());
       controlBar.addChild(this.settings);
       controlBar.el().insertBefore(this.settings.el(), fullscreenToggle);
     });

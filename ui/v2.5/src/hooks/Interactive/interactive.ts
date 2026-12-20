@@ -94,6 +94,8 @@ export class Interactive {
   }
 
   async connect() {
+    this._connected = false;
+    this._playing = false;
     const connected = await this._handy.getConnected();
     if (!connected) {
       throw new Error("Handy not connected");
@@ -150,15 +152,21 @@ export class Interactive {
       funscriptUrl = await uploadCsv(csvFile).then((response) => response.url);
     }
 
+    this._connected = false;
     await this._handy.setMode(HandyMode.hssp);
 
-    this._connected = await this._handy
-      .setHsspSetup(funscriptUrl)
-      .then((result) => result === HsspSetupResult.downloaded);
+    const result = await this._handy.setHsspSetup(funscriptUrl);
+    if (
+      result !== HsspSetupResult.downloaded &&
+      result !== HsspSetupResult.usingCached
+    ) {
+      throw new Error("Handy could not download the script");
+    }
 
     // for some reason we need to call getStatus after setup to ensure proper state
     // see https://github.com/defucilis/thehandy/issues/3
     await this._handy.getStatus();
+    this._connected = true;
   }
 
   async sync() {

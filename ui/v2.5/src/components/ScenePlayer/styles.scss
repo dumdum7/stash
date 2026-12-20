@@ -286,6 +286,21 @@ $sceneTabWidth: 450px;
     opacity: 0.65;
   }
 
+  .vjs-handy-menu {
+    .vjs-icon-placeholder svg {
+      width: 1.3em;
+    }
+
+    &.vjs-handy-paused .vjs-icon-placeholder {
+      opacity: 0.65;
+    }
+
+    .vjs-menu-item[aria-disabled="true"] {
+      opacity: 0.65;
+    }
+  }
+
+  .vjs-handy-menu,
   .vjs-player-settings {
     &.vjs-hover .vjs-menu:not(.vjs-lock-showing) {
       display: none;
@@ -308,7 +323,9 @@ $sceneTabWidth: 450px;
       text-align: start;
       text-transform: none;
     }
+  }
 
+  .vjs-player-settings {
     .vjs-settings-submenu,
     .vjs-menu-item[role="menuitemcheckbox"] {
       justify-content: space-between;
@@ -485,6 +502,7 @@ $sceneTabWidth: 450px;
         width: 1.4em;
       }
 
+      .vjs-handy-menu .vjs-menu,
       .vjs-player-settings .vjs-menu {
         z-index: 9999;
       }
@@ -503,6 +521,7 @@ $sceneTabWidth: 450px;
       line-height: 2.97;
     }
 
+    .vjs-handy-menu.vjs-menu-button-popup .vjs-menu-content,
     .vjs-player-settings.vjs-menu-button-popup .vjs-menu-content {
       max-height: min(12em, calc(56.25vw - 5em));
     }

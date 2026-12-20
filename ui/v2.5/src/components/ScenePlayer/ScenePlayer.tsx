@@ -273,6 +273,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
     const {
       interactive: interactiveClient,
       uploadScript,
+      resync,
       currentScript,
       initialised: interactiveInitialised,
       state: interactiveState,
@@ -288,7 +289,11 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
     // durable autostart intent: unlike `auto`, this is not consumed by the
     // one-shot play effect, so it survives source failover (e.g. transcode fallback)
     const autostartIntent = useRef(false);
-    const interactiveReady = useRef(false);
+    const funscript = scene.interactive ? scene.paths.funscript : undefined;
+    const interactiveReady =
+      !!funscript &&
+      currentScript === funscript &&
+      interactiveState === ConnectionState.Ready;
     const devicePausedRef = useRef(devicePaused);
     const minimumPlayPercent = uiConfig?.minimumPlayPercent ?? 0;
     const trackActivity = uiConfig?.trackActivity ?? true;
@@ -539,27 +544,18 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
     }, [getPlayer, onNext, onPrevious]);
 
     useEffect(() => {
-      if (scene.interactive && interactiveInitialised) {
-        interactiveReady.current = false;
-        uploadScript(scene.paths.funscript || "").then(() => {
-          interactiveReady.current = true;
-        });
+      if (funscript && interactiveInitialised) {
+        uploadScript(funscript);
       }
-    }, [
-      uploadScript,
-      interactiveInitialised,
-      scene.interactive,
-      scene.paths.funscript,
-    ]);
+    }, [uploadScript, interactiveInitialised, funscript]);
 
-    // play the script if video started before script upload finished
+    // Play from the video's current position once script setup finishes.
     useEffect(() => {
-      if (interactiveState !== ConnectionState.Ready) return;
-      if (devicePausedRef.current) return;
+      if (!interactiveReady || devicePausedRef.current) return;
       const player = getPlayer();
       if (!player || player.paused()) return;
       interactiveClient.ensurePlaying(player.currentTime());
-    }, [interactiveState, getPlayer, interactiveClient]);
+    }, [interactiveReady, getPlayer, interactiveClient]);
 
     // stop or resume the device when it is paused/unpaused by the user
     useEffect(() => {
@@ -573,29 +569,34 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
 
       const player = getPlayer();
       if (!player || player.paused()) return;
-      if (scene.interactive && interactiveReady.current) {
-        interactiveClient.play(player.currentTime());
+      if (interactiveReady) {
+        interactiveClient.ensurePlaying(player.currentTime());
       }
-    }, [devicePaused, getPlayer, interactiveClient, scene.interactive]);
+    }, [devicePaused, getPlayer, interactiveClient, interactiveReady]);
 
     useEffect(() => {
       const player = getPlayer();
       if (!player) return;
-
-      player.sourceSelector().settings.setInteractiveDevice(
-        scene.interactive && interactiveState !== ConnectionState.Missing
+      player.sourceSelector().handy.setDevice(
+        funscript && interactiveState !== ConnectionState.Missing
           ? {
               paused: devicePaused,
+              busy:
+                interactiveState === ConnectionState.Connecting ||
+                interactiveState === ConnectionState.Syncing ||
+                interactiveState === ConnectionState.Uploading,
               toggle: () => setDevicePaused(!devicePaused),
+              resync: () => resync(funscript),
             }
           : undefined
       );
     }, [
       getPlayer,
-      scene.interactive,
+      funscript,
       interactiveState,
       devicePaused,
       setDevicePaused,
+      resync,
     ]);
 
     useEffect(() => {
@@ -665,11 +666,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       if (!player) return;
 
       function playing(this: VideoJsPlayer) {
-        if (
-          scene.interactive &&
-          interactiveReady.current &&
-          !devicePausedRef.current
-        ) {
+        if (interactiveReady && !devicePausedRef.current) {
           interactiveClient.play(this.currentTime());
           // trigger a second script play event to adjust for video player issues
           clearTimeout(playingTimer.current);
@@ -699,7 +696,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         player.off("timeupdate", timeupdate);
         clearTimeout(playingTimer.current);
       };
-    }, [getPlayer, interactiveClient, scene]);
+    }, [getPlayer, interactiveClient, interactiveReady]);
 
     useEffect(() => {
       const player = getPlayer();
@@ -1010,8 +1007,8 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       if (!player) return;
 
       player.loop(looping);
-      interactiveClient.setLooping(looping);
-    }, [getPlayer, interactiveClient, looping]);
+      if (interactiveReady) interactiveClient.setLooping(looping);
+    }, [getPlayer, interactiveClient, interactiveReady, looping]);
 
     useEffect(() => {
       const player = getPlayer();
@@ -1021,16 +1018,24 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
 
       // check if we're waiting for the interactive client
       if (
-        scene.interactive &&
+        funscript &&
         interactiveClient.handyKey &&
-        currentScript !== scene.paths.funscript
+        interactiveState !== ConnectionState.Error &&
+        currentScript !== funscript
       ) {
         return;
       }
 
       player.play();
       auto.current = false;
-    }, [getPlayer, scene, ready, interactiveClient, currentScript]);
+    }, [
+      getPlayer,
+      funscript,
+      ready,
+      interactiveClient,
+      interactiveState,
+      currentScript,
+    ]);
 
     // Attach handler for onComplete event
     useEffect(() => {

@@ -1,3 +1,4 @@
+import { faWaveSquare } from "@fortawesome/free-solid-svg-icons";
 import videojs, { VideoJsPlayer } from "video.js";
 import type { ISource } from "./source-selector";
 
@@ -85,7 +86,7 @@ export class CaptionsToggle extends videojs.getComponent("Button") {
   }
 }
 
-class SettingsMenuItem extends videojs.getComponent("MenuItem") {
+class PlayerMenuItem extends videojs.getComponent("MenuItem") {
   constructor(
     player: VideoJsPlayer,
     options: videojs.MenuItemOptions,
@@ -104,12 +105,66 @@ type SettingsPage = "sources" | "captions";
 
 interface InteractiveDeviceControl {
   paused: boolean;
+  busy: boolean;
   toggle: () => void;
+  resync: () => void;
+}
+
+export class HandyMenu extends videojs.getComponent("MenuButton") {
+  private device?: InteractiveDeviceControl;
+
+  constructor(player: VideoJsPlayer) {
+    super(player);
+    this.controlText("Handy");
+    const [width, height, , , path] = faWaveSquare.icon;
+    const icon = this.el().querySelector(".vjs-icon-placeholder");
+    if (icon) {
+      icon.innerHTML = `<svg viewBox="0 0 ${width} ${height}" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
+    }
+  }
+
+  buildWrapperCSSClass() {
+    return `vjs-handy-menu ${super.buildWrapperCSSClass()}`;
+  }
+
+  setDevice(device?: InteractiveDeviceControl) {
+    const wasVisible = !!this.device;
+    this.device = device;
+    this.toggleClass("vjs-handy-paused", !!device?.paused);
+    if (wasVisible !== !!device) {
+      this.unpressButton();
+      this.update();
+    }
+  }
+
+  pressButton() {
+    this.update();
+    super.pressButton();
+  }
+
+  createItems() {
+    if (!this.device) return [];
+    const player = this.player();
+    const resync = new PlayerMenuItem(player, { label: "Resync Handy" }, () => {
+      if (!this.device?.busy) this.device?.resync();
+    });
+    resync.el().setAttribute("aria-disabled", String(this.device.busy));
+
+    return [
+      new PlayerMenuItem(
+        player,
+        {
+          label: this.device.paused ? "Resume Handy" : "Pause Handy",
+        },
+        () => this.device?.toggle()
+      ),
+      resync,
+    ];
+  }
 }
 
 export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
   private page?: SettingsPage;
-  private interactiveDevice?: InteractiveDeviceControl;
 
   constructor(
     player: VideoJsPlayer,
@@ -135,12 +190,8 @@ export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
     this.page = undefined;
   }
 
-  setInteractiveDevice(device?: InteractiveDeviceControl) {
-    this.interactiveDevice = device;
-  }
-
   private navigationItem(label: string, page?: SettingsPage) {
-    const item = new SettingsMenuItem(this.player(), { label }, (event) => {
+    const item = new PlayerMenuItem(this.player(), { label }, (event) => {
       // The standard menu handler closes the menu when a choice is made.
       event.stopImmediatePropagation();
       this.focus();
@@ -159,7 +210,7 @@ export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
     const { sources, selected } = this.getSources();
     if (this.page === "sources") {
       const items = sources.map((source) => {
-        const item = new SettingsMenuItem(
+        const item = new PlayerMenuItem(
           player,
           {
             label: source.label || source.type,
@@ -178,14 +229,14 @@ export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
       const active = this.captions.activeTrack;
       const items = [
         this.navigationItem("Back"),
-        new SettingsMenuItem(
+        new PlayerMenuItem(
           player,
           { label: "Off", selectable: true, selected: !active },
           () => this.captions.selectTrack()
         ),
         ...this.captions.tracks.map(
           (track) =>
-            new SettingsMenuItem(
+            new PlayerMenuItem(
               player,
               {
                 label: track.label || track.language || "Captions",
@@ -205,17 +256,13 @@ export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
         !player.getChild("textTrackDisplay")?.hasClass("vjs-hidden")
       ) {
         items.push(
-          new SettingsMenuItem(
-            player,
-            { label: "Caption settings" },
-            (event) => {
-              event.stopImmediatePropagation();
-              this.unpressButton();
-              this.focus();
-              appearance.one("modalclose", () => this.focus());
-              appearance.open();
-            }
-          )
+          new PlayerMenuItem(player, { label: "Caption settings" }, (event) => {
+            event.stopImmediatePropagation();
+            this.unpressButton();
+            this.focus();
+            appearance.one("modalclose", () => this.focus());
+            appearance.open();
+          })
         );
       }
       return items;
@@ -228,27 +275,13 @@ export class PlayerSettingsMenu extends videojs.getComponent("MenuButton") {
       items.push(this.navigationItem("Captions", "captions"));
     }
 
-    if (this.interactiveDevice) {
-      items.push(
-        new SettingsMenuItem(
-          player,
-          {
-            label: this.interactiveDevice.paused
-              ? "Resume interactive device"
-              : "Pause interactive device",
-          },
-          () => this.interactiveDevice?.toggle()
-        )
-      );
-    }
-
     // Keep the installed plugin in charge of audio processing and persistence.
     const leveler = player.controlBar
       .el()
       .querySelector<HTMLButtonElement>(".volume-leveler-button");
     if (leveler) {
       const isOn = () => leveler.classList.contains("volume-leveler-on");
-      const item = new SettingsMenuItem(
+      const item = new PlayerMenuItem(
         player,
         {
           label: "Volume leveling",

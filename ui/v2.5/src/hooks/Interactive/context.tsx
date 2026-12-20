@@ -1,4 +1,10 @@
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useConfigurationContext } from "../Config";
 import { useLocalForage } from "../LocalForage";
 import { Interactive as InteractiveAPI } from "./interactive";
@@ -49,6 +55,7 @@ export interface IState {
   setDevicePaused: (paused: boolean) => void;
   initialise: () => Promise<void>;
   uploadScript: (funscriptPath: string) => Promise<void>;
+  resync: (funscriptPath: string) => Promise<void>;
   sync: () => Promise<void>;
 }
 
@@ -65,6 +72,7 @@ export const InteractiveContext = React.createContext<IState>({
   uploadScript: () => {
     return Promise.resolve();
   },
+  resync: () => Promise.resolve(),
   sync: () => {
     return Promise.resolve();
   },
@@ -124,36 +132,67 @@ export const InteractiveProvider: React.FC<
   const [error, setError] = useState<string | undefined>();
   const [devicePaused, setDevicePaused] = useState(false);
 
-  const initialise = useCallback(async () => {
-    setError(undefined);
+  const pendingOperation = useRef(Promise.resolve());
+  const loadedScript = useRef<string>();
 
-    const shouldResync =
-      !config?.lastSyncTime ||
-      Date.now() - config?.lastSyncTime > TIME_BETWEEN_SYNCS;
-
-    if (!config?.serverOffset || shouldResync) {
-      setState(ConnectionState.Syncing);
-      const offset = await interactive.sync();
-      setConfig({ serverOffset: offset, lastSyncTime: Date.now() });
-    }
-
-    if (config?.serverOffset) {
-      await interactive.configure({
-        estimatedServerTimeOffset: config.serverOffset,
-      });
-      setState(ConnectionState.Connecting);
+  const runOperation = useCallback((operation: () => Promise<void>) => {
+    // Keep connection checks and script setup from racing each other.
+    const pending = pendingOperation.current.then(async () => {
       try {
-        await interactive.connect();
-        setState(ConnectionState.Ready);
-        setInitialised(true);
+        await operation();
       } catch (e) {
-        if (e instanceof Error) {
-          setError(e.message ?? e.toString());
-          setState(ConnectionState.Error);
-        }
+        setError(e instanceof Error ? e.message : String(e));
+        setState(ConnectionState.Error);
       }
-    }
-  }, [config, interactive, setConfig]);
+    });
+    pendingOperation.current = pending;
+    return pending;
+  }, []);
+
+  const syncClock = useCallback(async () => {
+    setState(ConnectionState.Syncing);
+    const offset = await interactive.sync();
+    await interactive.configure({ estimatedServerTimeOffset: offset });
+    setConfig({ serverOffset: offset, lastSyncTime: Date.now() });
+  }, [interactive, setConfig]);
+
+  const connect = useCallback(
+    async (forceSync: boolean) => {
+      setInitialised(false);
+      loadedScript.current = undefined;
+      setCurrentScript(undefined);
+      setError(undefined);
+      setState(ConnectionState.Connecting);
+      await interactive.connect();
+
+      if (
+        forceSync ||
+        !config?.lastSyncTime ||
+        Date.now() - config.lastSyncTime > TIME_BETWEEN_SYNCS
+      ) {
+        await syncClock();
+      } else {
+        await interactive.configure({
+          estimatedServerTimeOffset: config.serverOffset,
+        });
+      }
+    },
+    [config, interactive, syncClock]
+  );
+
+  const initialiseDevice = useCallback(async () => {
+    await connect(false);
+    setState(ConnectionState.Ready);
+    setInitialised(true);
+  }, [connect]);
+
+  const initialise = useCallback(
+    () =>
+      runOperation(async () => {
+        if (interactive.handyKey) await initialiseDevice();
+      }),
+    [initialiseDevice, interactive, runOperation]
+  );
 
   useEffect(() => {
     if (!stashConfig) {
@@ -172,67 +211,94 @@ export const InteractiveProvider: React.FC<
       return;
     }
 
-    const oldKey = interactive.handyKey;
-
-    interactive
-      .configure({
+    runOperation(async () => {
+      const oldKey = interactive.handyKey;
+      await interactive.configure({
         connectionKey: handyKey ?? "",
         offset: scriptOffset,
         useStashHostedFunscript,
-      })
-      .then(() => {
-        if (oldKey !== interactive.handyKey && interactive.handyKey) {
-          initialise();
-        }
       });
+      if (oldKey === interactive.handyKey) return;
+
+      if (interactive.handyKey) {
+        await initialiseDevice();
+      } else {
+        setInitialised(false);
+        setError(undefined);
+        loadedScript.current = undefined;
+        setCurrentScript(undefined);
+        setState(ConnectionState.Missing);
+      }
+    });
   }, [
     handyKey,
     scriptOffset,
     useStashHostedFunscript,
     config,
     interactive,
-    initialise,
+    initialiseDevice,
+    runOperation,
   ]);
 
-  const sync = useCallback(async () => {
-    if (
-      !interactive.handyKey ||
-      state === ConnectionState.Syncing ||
-      !initialised
-    ) {
-      return;
-    }
-
-    setState(ConnectionState.Syncing);
-    const offset = await interactive.sync();
-    setConfig({ serverOffset: offset, lastSyncTime: Date.now() });
-    setState(ConnectionState.Ready);
-  }, [interactive, state, setConfig, initialised]);
+  const loadScript = useCallback(
+    async (funscriptPath: string) => {
+      setError(undefined);
+      setState(ConnectionState.Uploading);
+      loadedScript.current = undefined;
+      setCurrentScript(undefined);
+      await interactive.pause();
+      await interactive.uploadScript(
+        funscriptPath,
+        stashConfig?.general?.apiKey
+      );
+      loadedScript.current = funscriptPath;
+      setCurrentScript(funscriptPath);
+      setState(ConnectionState.Ready);
+    },
+    [interactive, stashConfig?.general?.apiKey]
+  );
 
   const uploadScript = useCallback(
-    async (funscriptPath: string) => {
-      await interactive.pause();
-      if (
-        !interactive.handyKey ||
-        !funscriptPath ||
-        funscriptPath === currentScript
-      ) {
-        return Promise.resolve();
-      }
+    (funscriptPath: string) =>
+      runOperation(async () => {
+        if (
+          !interactive.handyKey ||
+          !funscriptPath ||
+          funscriptPath === loadedScript.current
+        ) {
+          return;
+        }
+        await loadScript(funscriptPath);
+      }),
+    [interactive, loadScript, runOperation]
+  );
 
-      setState(ConnectionState.Uploading);
-      try {
-        await interactive.uploadScript(
-          funscriptPath,
-          stashConfig?.general?.apiKey
-        );
-        setCurrentScript(funscriptPath);
+  const resync = useCallback(
+    (funscriptPath: string) =>
+      runOperation(async () => {
+        if (!interactive.handyKey || !funscriptPath) return;
+
+        setState(ConnectionState.Connecting);
+        if (interactive.playing) {
+          // A powered-off device may no longer accept the stop command.
+          await interactive.pause().catch(() => {});
+        }
+        await connect(true);
+        await loadScript(funscriptPath);
+        setInitialised(true);
+      }),
+    [connect, interactive, loadScript, runOperation]
+  );
+
+  const sync = useCallback(
+    () =>
+      runOperation(async () => {
+        if (!interactive.handyKey || !initialised) return;
+        setError(undefined);
+        await syncClock();
         setState(ConnectionState.Ready);
-      } catch (_e) {
-        setState(ConnectionState.Error);
-      }
-    },
-    [interactive, currentScript, stashConfig]
+      }),
+    [interactive, initialised, runOperation, syncClock]
   );
 
   return (
@@ -248,6 +314,7 @@ export const InteractiveProvider: React.FC<
         setDevicePaused,
         initialise,
         uploadScript,
+        resync,
         sync,
       }}
     >
