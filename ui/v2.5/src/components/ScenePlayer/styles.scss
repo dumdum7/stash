@@ -254,7 +254,6 @@ $sceneTabWidth: 450px;
         pointer-events: none;
         position: absolute;
         right: 0;
-        z-index: 10;
       }
     }
   }
@@ -265,6 +264,7 @@ $sceneTabWidth: 450px;
   }
   /* stylelint-enable declaration-no-important */
 
+  .vjs-text-track-display,
   .vjs-volume-control {
     z-index: 1;
   }
