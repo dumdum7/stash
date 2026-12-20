@@ -709,6 +709,13 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
 
       sceneId.current = scene.id;
 
+      // Match Video.js's Captions Off selection. Reset only on scene changes
+      // so Video.js can still restore a manual selection after a source switch.
+      const cache = player.getCache() as {
+        selectedLanguage?: { enabled: boolean };
+      };
+      cache.selectedLanguage = { enabled: false };
+
       setReady(false);
 
       // reset on new scene
@@ -750,24 +757,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           })
       );
 
-      function getDefaultLanguageCode() {
-        let languageCode = window.navigator.language;
-
-        if (languageCode.indexOf("-") !== -1) {
-          languageCode = languageCode.split("-")[0];
-        }
-
-        if (languageCode.indexOf("_") !== -1) {
-          languageCode = languageCode.split("_")[0];
-        }
-
-        return languageCode;
-      }
-
       if (scene.paths.caption && scene.captions && scene.captions.length > 0) {
-        const languageCode = getDefaultLanguageCode();
-        let hasDefault = false;
-
         for (const caption of scene.captions) {
           const lang = caption.language_code;
           let label = lang;
@@ -776,10 +766,6 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           }
 
           label = label + " (" + caption.caption_type + ")";
-          const setAsDefault = !hasDefault && languageCode === lang;
-          if (setAsDefault) {
-            hasDefault = true;
-          }
           const captionURL = new URL(scene.paths.caption, window.location.href);
           captionURL.searchParams.set("lang", lang);
           captionURL.searchParams.set("type", caption.caption_type);
@@ -790,7 +776,6 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
               kind: "captions",
               srclang: lang,
               label: label,
-              default: setAsDefault,
             },
             false
           );
