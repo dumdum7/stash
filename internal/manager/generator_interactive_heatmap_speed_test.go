@@ -1,10 +1,40 @@
 package manager
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestConvertFunscriptToCSVPreservesPositions(t *testing.T) {
+	tests := []struct {
+		name     string
+		inverted bool
+		want     string
+	}{
+		{name: "normal", want: "0,0\r\n500,70\r\n1000,100\r\n"},
+		{name: "inverted", inverted: true, want: "0,100\r\n500,30\r\n1000,0\r\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "test.funscript")
+			script := fmt.Sprintf(`{"range":90,"inverted":%t,"actions":[{"at":0,"pos":0},{"at":500,"pos":70},{"at":1000,"pos":100}]}`, tt.inverted)
+			if err := os.WriteFile(path, []byte(script), 0644); err != nil {
+				t.Fatal(err)
+			}
+
+			csv, err := ConvertFunscriptToCSV(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(csv); got != tt.want {
+				t.Errorf("CSV = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
 
 func TestLoadFunscriptDataHandlesUTF8BOM(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.funscript")

@@ -390,10 +390,6 @@ func LoadFunscriptData(path string) (Script, error) {
 	return funscript, nil
 }
 
-func convertRange(value int, fromLow int, fromHigh int, toLow int, toHigh int) int {
-	return ((value-fromLow)*(toHigh-toLow))/(fromHigh-fromLow) + toLow
-}
-
 func ConvertFunscriptToCSV(funscriptPath string) ([]byte, error) {
 	funscript, err := LoadFunscriptData(funscriptPath)
 
@@ -403,17 +399,11 @@ func ConvertFunscriptToCSV(funscriptPath string) ([]byte, error) {
 
 	var buffer bytes.Buffer
 	for _, action := range funscript.Actions {
+		// Action positions are already percentages. The Handy applies its own slide range.
 		pos := action.Pos
-
 		if funscript.Inverted {
-			pos = convertRange(pos, 0, 100, 100, 0)
+			pos = 100 - pos
 		}
-
-		if funscript.Range > 0 {
-			pos = convertRange(pos, 0, funscript.Range, 0, 100)
-		}
-
-		// I don't know whether the csv format requires int or float, so for now we'll use int
 		fmt.Fprintf(&buffer, "%d,%d\r\n", int(math.Round(action.At)), pos)
 	}
 	return buffer.Bytes(), nil
