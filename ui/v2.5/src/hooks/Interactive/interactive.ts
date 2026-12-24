@@ -17,6 +17,21 @@ interface IAction {
   pos: number;
 }
 
+export async function fetchFunscript(path: string): Promise<IFunscript> {
+  const response = await fetch(path);
+  if (!response.ok) {
+    throw new Error(`Could not load funscript: ${response.status}`);
+  }
+  return response.json();
+}
+
+export function actionTimes(script: IFunscript) {
+  return script.actions
+    .map(({ at }) => at)
+    .filter((at) => Number.isFinite(at) && at >= 0)
+    .sort((a, b) => a - b);
+}
+
 // Converting to CSV first instead of uploading Funscripts is required
 // Reference for Funscript format:
 // https://pkg.go.dev/github.com/funjack/launchcontrol/protocol/funscript
@@ -71,6 +86,7 @@ async function uploadCsv(
 // Interactive currently uses the Handy API, but could be expanded to use buttplug.io
 // via buttplugio/buttplug-rs-ffi's WASM module.
 export class Interactive {
+  actionTimes?: number[];
   _connected: boolean;
   _playing: boolean;
   _scriptOffset: number;
@@ -133,6 +149,7 @@ export class Interactive {
       return;
     }
 
+    this.actionTimes = undefined;
     let funscriptUrl = "";
 
     if (this._useStashHostedFunscript) {
@@ -143,9 +160,9 @@ export class Interactive {
         funscriptUrl = url.toString();
       }
     } else {
-      const csv = await fetch(funscriptPath)
-        .then((response) => response.json())
-        .then((json) => convertFunscriptToCSV(json));
+      const script = await fetchFunscript(funscriptPath);
+      const csv = convertFunscriptToCSV(script);
+      this.actionTimes = actionTimes(script);
       const fileName = `${Math.round(Math.random() * 100000000)}.csv`;
       const csvFile = new File([csv], fileName);
 

@@ -26,6 +26,7 @@ export type IInteractiveClientProvider = (
  * Interface that is used for InteractiveProvider
  */
 export interface IInteractiveClient {
+  readonly actionTimes?: number[];
   connect(): Promise<void>;
   handyKey: string;
   uploadScript: (funscriptPath: string, apiKey?: string) => Promise<void>;

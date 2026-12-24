@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import videojs, { VideoJsPlayer, VideoJsPlayerOptions } from "video.js";
+import { sortedIndex, sortedLastIndex } from "lodash-es";
 import useScript from "src/hooks/useScript";
 import "videojs-contrib-dash";
 import "videojs-seek-buttons";
@@ -39,6 +40,7 @@ import {
   InteractiveContext,
 } from "src/hooks/Interactive/context";
 import { SceneInteractiveStatus } from "src/hooks/Interactive/status";
+import { actionTimes, fetchFunscript } from "src/hooks/Interactive/interactive";
 import { languageMap } from "src/utils/caption";
 import { VIDEO_PLAYER_ID } from "./util";
 
@@ -586,22 +588,62 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
     useEffect(() => {
       const player = getPlayer();
       if (!player) return;
-      player.sourceSelector().handy.setDevice(
-        funscript && interactiveState !== ConnectionState.Missing
-          ? {
-              paused: devicePaused,
-              busy:
-                interactiveState === ConnectionState.Connecting ||
-                interactiveState === ConnectionState.Syncing ||
-                interactiveState === ConnectionState.Uploading,
-              toggle: () => setDevicePaused(!devicePaused),
-              resync: () => resync(funscript),
-            }
-          : undefined
-      );
+      const menu = player.sourceSelector().handy;
+      if (!funscript || interactiveState === ConnectionState.Missing) {
+        menu.setDevice(undefined);
+        return;
+      }
+
+      // Stash-hosted scripts go straight to the device. Load their timestamps
+      // only if the user requests an action jump.
+      const uploadedTimes = interactiveReady
+        ? interactiveClient.actionTimes
+        : undefined;
+      let pending: Promise<number[]> | undefined;
+      let disposed = false;
+      const seekAction = async (direction: "previous" | "next") => {
+        let times = uploadedTimes;
+        if (!times) {
+          pending ??= fetchFunscript(funscript).then(actionTimes);
+          try {
+            times = await pending;
+          } catch (error) {
+            pending = undefined;
+            console.error("Could not load funscript actions", error);
+            return;
+          }
+          if (disposed || player.isDisposed()) return;
+        }
+
+        const now = Math.round(player.currentTime() * 1000);
+        const index =
+          direction === "previous"
+            ? sortedIndex(times, now) - 1
+            : sortedLastIndex(times, now);
+        const target = times[index];
+        if (target !== undefined && target <= player.duration() * 1000) {
+          player.currentTime(target / 1000);
+        }
+      };
+
+      menu.setDevice({
+        paused: devicePaused,
+        busy:
+          interactiveState === ConnectionState.Connecting ||
+          interactiveState === ConnectionState.Syncing ||
+          interactiveState === ConnectionState.Uploading,
+        toggle: () => setDevicePaused(!devicePaused),
+        resync: () => resync(funscript),
+        seekAction,
+      });
+      return () => {
+        disposed = true;
+      };
     }, [
       getPlayer,
       funscript,
+      interactiveClient,
+      interactiveReady,
       interactiveState,
       devicePaused,
       setDevicePaused,

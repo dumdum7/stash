@@ -108,6 +108,7 @@ interface InteractiveDeviceControl {
   busy: boolean;
   toggle: () => void;
   resync: () => void;
+  seekAction: (direction: "previous" | "next") => void;
 }
 
 export class HandyMenu extends videojs.getComponent("MenuButton") {
@@ -159,6 +160,12 @@ export class HandyMenu extends videojs.getComponent("MenuButton") {
         () => this.device?.toggle()
       ),
       resync,
+      new PlayerMenuItem(player, { label: "Previous action" }, () =>
+        this.device?.seekAction("previous")
+      ),
+      new PlayerMenuItem(player, { label: "Next action" }, () =>
+        this.device?.seekAction("next")
+      ),
     ];
   }
 }
