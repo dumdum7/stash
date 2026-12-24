@@ -4,6 +4,12 @@
     text-decoration: none;
   }
 
+  .interactive-heatmap {
+    height: auto;
+    min-width: 0;
+    width: 100%;
+  }
+
   .rating-banner {
     transition: opacity 0.5s;
   }
