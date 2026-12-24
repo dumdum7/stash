@@ -55,7 +55,11 @@ airplay(videojs);
 chromecast(videojs);
 abLoopPlugin(window, videojs);
 
-function handleHotkeys(player: VideoJsPlayer, event: videojs.KeyboardEvent) {
+function handleHotkeys(
+  player: VideoJsPlayer,
+  event: videojs.KeyboardEvent,
+  frameRate: number
+) {
   function seekStep(step: number) {
     const time = player.currentTime() + step;
     const duration = player.duration();
@@ -138,12 +142,12 @@ function handleHotkeys(player: VideoJsPlayer, event: videojs.KeyboardEvent) {
     }
   }
 
-  const getFrameRate = () =>
-    Number(
-      [...document.querySelectorAll(".scene-file-info dd")]
-        .find((candidate) => candidate.innerHTML.includes("fps"))
-        ?.textContent?.split(" ")[0]
-    ) || 0;
+  if (event.code === "Comma" || event.code === "Period") {
+    if (player.paused() && frameRate > 0) {
+      seekStep(event.code === "Comma" ? -1 / frameRate : 1 / frameRate);
+    }
+    return;
+  }
 
   switch (event.which) {
     case 32: // space
@@ -196,14 +200,6 @@ function handleHotkeys(player: VideoJsPlayer, event: videojs.KeyboardEvent) {
       break;
     case 57: // 9
       seekPercent(0.9);
-      break;
-    case 188: // , (comma) - Previous frame
-      player.currentTime(
-        Math.max(0, player.currentTime() - 1 / getFrameRate())
-      );
-      break;
-    case 190: // . (period) - Next frame
-      player.currentTime(player.currentTime() + 1 / getFrameRate());
       break;
     case 221: // ]
       seekPercentRelative(0.1);
@@ -308,6 +304,11 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       () => (scene.files.length > 0 ? scene.files[0] : undefined),
       [scene]
     );
+
+    const frameRate = useRef(file?.frame_rate ?? 0);
+    useEffect(() => {
+      frameRate.current = file?.frame_rate ?? 0;
+    }, [file?.frame_rate]);
 
     const isLandscape = useMemo(
       () => !!(file?.height && file?.width && file.width > file.height),
@@ -456,7 +457,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         techOrder: ["chromecast", "html5"],
         userActions: {
           hotkeys: function (this: VideoJsPlayer, event) {
-            handleHotkeys(this, event);
+            handleHotkeys(this, event, frameRate.current);
           },
         },
         plugins: {
