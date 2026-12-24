@@ -122,7 +122,22 @@ function handleHotkeys(
     return;
   }
 
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+
+  if (event.code === "Comma" || event.code === "Period") {
+    const direction = event.code === "Comma" ? -1 : 1;
+    if (event.shiftKey) {
+      const rate = player.playbackRate() + direction * 0.25;
+      player.playbackRate(Math.max(0.25, Math.min(2, rate)));
+    } else if (player.paused() && frameRate > 0) {
+      seekStep(direction / frameRate);
+    }
+    return;
+  }
+
+  if (event.shiftKey) {
     return;
   }
 
@@ -140,13 +155,6 @@ function handleHotkeys(
         break;
       // MediaPlayPause handled by videojs
     }
-  }
-
-  if (event.code === "Comma" || event.code === "Period") {
-    if (player.paused() && frameRate > 0) {
-      seekStep(event.code === "Comma" ? -1 / frameRate : 1 / frameRate);
-    }
-    return;
   }
 
   switch (event.which) {
